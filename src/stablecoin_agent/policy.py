@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from .addressbook import AddressBook
 from .models import Invoice
 from .networks import MAINNETS, TESTNETS
 
@@ -35,10 +35,9 @@ class PolicyResult:
 
 
 class PolicyEngine:
-    def __init__(self, limits: Limits, payees: Mapping[str, str]) -> None:
+    def __init__(self, limits: Limits, book: AddressBook) -> None:
         self.limits = limits
-        # name -> address; names compared case-insensitively
-        self._payees = {k.strip().lower(): v for k, v in payees.items()}
+        self.book = book
 
     def check(
         self,
@@ -67,14 +66,19 @@ class PolicyEngine:
                 f"(spent {spent_today}, this {invoice.amount})"
             )
 
-        to_address = self._payees.get(invoice.payee.lower())
-        if to_address is None:
+        to_address = None
+        payee = self.book.lookup(invoice.payee)
+        if payee is None:
             reasons.append(f"payee {invoice.payee!r} is not in the address book")
-        elif invoice.payee_address is not None and invoice.payee_address != to_address:
-            reasons.append(
-                f"invoice address {invoice.payee_address} does not match address book for "
-                f"{invoice.payee!r}"
-            )
+        else:
+            to_address = payee.address
+            if invoice.payee_address is not None and invoice.payee_address != payee.address:
+                reasons.append(
+                    f"invoice address {invoice.payee_address} does not match address book for "
+                    f"{payee.name!r}"
+                )
+            if payee.max_per_payment is not None and invoice.amount > payee.max_per_payment:
+                reasons.append(f"amount over {payee.name!r} cap of {payee.max_per_payment}")
 
         if reasons:
             return PolicyResult(False, reasons)

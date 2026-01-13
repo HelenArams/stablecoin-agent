@@ -1,0 +1,11 @@
+# Payees the agent may pay. Addresses here are the only ones money can go to;
+# whatever an invoice says about addresses is only used as a cross-check.
+payees:
+  - name: Acme Hosting
+    aliases: ["Acme Hosting Inc.", "ACME"]
+    address: "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+  - name: Northwind Design
+    address: "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359"
+    max_per_payment: 200
+  - name: Pixel Forge Studio
+    address: "0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB"

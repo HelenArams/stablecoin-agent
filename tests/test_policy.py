@@ -2,6 +2,7 @@ from decimal import Decimal
 
 import pytest
 
+from stablecoin_agent.addressbook import AddressBook, Payee
 from stablecoin_agent.models import Invoice
 from stablecoin_agent.policy import Limits, PolicyEngine
 
@@ -22,7 +23,17 @@ def inv(**kw: object) -> Invoice:
 
 @pytest.fixture
 def engine() -> PolicyEngine:
-    return PolicyEngine(Limits(Decimal(500), Decimal(1000)), {"Acme Hosting": ACME})
+    book = AddressBook(
+        [
+            Payee("Acme Hosting", ACME, aliases=("ACME",)),
+            Payee(
+                "Small Vendor",
+                "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359",
+                max_per_payment=Decimal(50),
+            ),
+        ]
+    )
+    return PolicyEngine(Limits(Decimal(500), Decimal(1000)), book)
 
 
 def test_happy_path_resolves_address_from_book(engine: PolicyEngine) -> None:
@@ -86,3 +97,14 @@ def test_all_reasons_reported(engine: PolicyEngine) -> None:
 def test_bad_limits() -> None:
     with pytest.raises(ValueError):
         Limits(Decimal(100), Decimal(50))
+
+
+def test_alias_resolves(engine: PolicyEngine) -> None:
+    r = engine.check(inv(payee="acme"), chain_id=BASE_SEPOLIA)
+    assert r.allowed and r.to_address == ACME
+
+
+def test_per_payee_cap(engine: PolicyEngine) -> None:
+    r = engine.check(inv(payee="Small Vendor", amount="60"), chain_id=BASE_SEPOLIA)
+    assert not r.allowed
+    assert "cap" in r.summary()

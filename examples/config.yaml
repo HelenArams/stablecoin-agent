@@ -1,0 +1,13 @@
+# Base Sepolia. Swap chain_id to 11155111 for Ethereum Sepolia.
+chain_id: 84532
+rpc_url: https://sepolia.base.org
+usdc_address: "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+
+limits:
+  per_payment: 500
+  daily: 1500
+  auto_approve_below: 25
+
+address_book: addressbook.yaml
+audit_log: ../var/audit.jsonl
+ledger: ../var/payments.jsonl
