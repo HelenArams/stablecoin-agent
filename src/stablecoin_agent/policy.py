@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from .addressbook import AddressBook
+from .ledger import Ledger
 from .models import Invoice
 from .networks import MAINNETS, TESTNETS
 
@@ -35,18 +38,27 @@ class PolicyResult:
 
 
 class PolicyEngine:
-    def __init__(self, limits: Limits, book: AddressBook) -> None:
+    def __init__(
+        self,
+        limits: Limits,
+        book: AddressBook,
+        ledger: Ledger,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
         self.limits = limits
         self.book = book
+        self.ledger = ledger
+        self.clock = clock
 
     def check(
         self,
         invoice: Invoice,
         *,
         chain_id: int,
-        spent_today: Decimal = Decimal(0),
+        fingerprint: str,
     ) -> PolicyResult:
         reasons: list[str] = []
+        spent_today = self.ledger.spent_on(self.clock().astimezone(UTC).date())
 
         if chain_id in MAINNETS:
             reasons.append(f"chain {chain_id} ({MAINNETS[chain_id]}) is a mainnet")
@@ -79,6 +91,13 @@ class PolicyEngine:
                 )
             if payee.max_per_payment is not None and invoice.amount > payee.max_per_payment:
                 reasons.append(f"amount over {payee.name!r} cap of {payee.max_per_payment}")
+
+        dup = self.ledger.duplicate_of(invoice.invoice_id, invoice.payee, fingerprint)
+        if dup is not None:
+            reasons.append(
+                f"duplicate: invoice {dup.invoice_id} already paid at {dup.at:%Y-%m-%d %H:%M} "
+                f"(tx {dup.tx_hash})"
+            )
 
         if reasons:
             return PolicyResult(False, reasons)
