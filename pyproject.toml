@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+chain = ["web3==7.14.0"]
 dev = [
   "pytest==9.0.2",
   "ruff==0.14.10",
