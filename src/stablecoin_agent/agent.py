@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from . import tools
 from .approval import ApprovalRequest, Approver
+from .audit import AuditLog
 from .chain import Chain, ChainError, TxResult
 from .ledger import Ledger, PaymentRecord
 from .llm import LLM, Message, ToolCall
@@ -81,6 +82,7 @@ class PaymentAgent:
         ledger: Ledger,
         *,
         dry_run: bool = True,
+        audit: AuditLog | None = None,
     ) -> None:
         self.llm = llm
         self.policy = policy
@@ -88,10 +90,18 @@ class PaymentAgent:
         self.approver = approver
         self.ledger = ledger
         self.dry_run = dry_run
+        self.audit = audit or AuditLog()
 
     def run(self, invoice_text: str) -> Outcome:
         st = _State()
         fingerprint = text_fingerprint(invoice_text)
+        self.audit.event(
+            "run_start",
+            fingerprint=fingerprint,
+            chain_id=self.chain.chain_id,
+            sender=self.chain.sender,
+            dry_run=self.dry_run,
+        )
         messages: list[Message] = [
             {
                 "role": "user",
@@ -104,6 +114,8 @@ class PaymentAgent:
             reply = self.llm.complete(SYSTEM_PROMPT, messages, tools.ALL)
             messages.append(assistant_message(reply))
             final_text = reply.text
+            if reply.text:
+                self.audit.event("model_text", text=reply.text[:500])
             if not reply.tool_calls:
                 break
             results = [self._dispatch(c, st, fingerprint) for c in reply.tool_calls]
@@ -114,6 +126,13 @@ class PaymentAgent:
         self._ensure_recorded(st, fingerprint, note="recorded by agent")
         out = st.finished or self._settle(st)
         out.final_text = final_text
+        self.audit.event(
+            "outcome",
+            status=out.status,
+            invoice_id=out.invoice.invoice_id if out.invoice else None,
+            reasons=out.reasons,
+            tx_hash=out.tx_hash,
+        )
         return out
 
     # -- dispatch -----------------------------------------------------------
@@ -126,14 +145,21 @@ class PaymentAgent:
             "send_usdc": self._send_usdc,
             "record_payment": self._record_payment,
         }.get(c.name)
+        self.audit.event("tool_call", tool=c.name, input=c.input)
         if st.finished is not None:
-            return tool_result_block(c.id, "run is finished, no further actions", is_error=True)
+            return self._refuse(c, "run is finished, no further actions")
         if handler is None:
-            return tool_result_block(c.id, f"unknown tool {c.name}", is_error=True)
+            return self._refuse(c, f"unknown tool {c.name}")
         try:
-            return tool_result_block(c.id, handler(c.input, st, fp))
+            result = handler(c.input, st, fp)
         except ToolRefused as e:
-            return tool_result_block(c.id, str(e), is_error=True)
+            return self._refuse(c, str(e))
+        self.audit.event("tool_result", tool=c.name, result=result)
+        return tool_result_block(c.id, result)
+
+    def _refuse(self, c: ToolCall, why: str) -> dict[str, Any]:
+        self.audit.event("tool_refused", tool=c.name, reason=why)
+        return tool_result_block(c.id, why, is_error=True)
 
     # -- tools --------------------------------------------------------------
 
@@ -159,6 +185,14 @@ class PaymentAgent:
             raise ToolRefused("submit_invoice first")
         res = self.policy.check(st.invoice, chain_id=self.chain.chain_id, fingerprint=fp)
         st.policy = res
+        self.audit.event(
+            "policy",
+            invoice_id=st.invoice.invoice_id,
+            allowed=res.allowed,
+            reasons=res.reasons,
+            to=res.to_address,
+            amount=str(st.invoice.amount),
+        )
         if not res.allowed:
             st.finished = Outcome("blocked", st.invoice, res.reasons)
             return {"allowed": False, "reasons": res.reasons}
@@ -179,6 +213,9 @@ class PaymentAgent:
         )
         decision = self.approver.decide(req)
         st.approved = decision.approved
+        self.audit.event(
+            "approval", invoice_id=inv.invoice_id, approved=decision.approved, by=decision.by
+        )
         if not decision.approved:
             st.finished = Outcome("declined", inv, [f"not approved ({decision.by})"])
             return {"approved": False}
@@ -212,8 +249,17 @@ class PaymentAgent:
         try:
             st.tx = self.chain.transfer_usdc(pol.to_address, inv.amount, dry_run=self.dry_run)
         except ChainError as e:
+            self.audit.event("transfer_failed", invoice_id=inv.invoice_id, error=str(e))
             st.finished = Outcome("failed", inv, [str(e)], to_address=pol.to_address)
             raise ToolRefused(f"transfer failed: {e}") from None
+        self.audit.event(
+            "transfer",
+            invoice_id=inv.invoice_id,
+            to=pol.to_address,
+            amount=str(inv.amount),
+            dry_run=st.tx.dry_run,
+            tx_hash=st.tx.tx_hash,
+        )
         return {"dry_run": st.tx.dry_run, "tx_hash": st.tx.tx_hash, "detail": st.tx.detail}
 
     def _record_payment(self, args: dict[str, Any], st: _State, fp: str) -> Any:
@@ -245,6 +291,7 @@ class PaymentAgent:
             )
         )
         st.recorded = True
+        self.audit.event("recorded", invoice_id=st.invoice.invoice_id, note=note)
 
     def _settle(self, st: _State) -> Outcome:
         to = st.policy.to_address if st.policy else None
