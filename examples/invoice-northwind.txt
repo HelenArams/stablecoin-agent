@@ -1,0 +1,8 @@
+Northwind Design
+Invoice # NW-118
+Date 2026-02-02, payable within 14 days (due 2026-02-16)
+
+Icon set touch-ups, 1h ............ 18.00
+Total due: 18.00 USDC
+
+Please pay to 0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359

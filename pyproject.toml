@@ -26,6 +26,9 @@ dev = [
   "types-PyYAML==6.0.12.20250915",
 ]
 
+[project.scripts]
+stablecoin-agent = "stablecoin_agent.cli:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/stablecoin_agent"]
 

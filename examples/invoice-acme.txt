@@ -1,0 +1,20 @@
+ACME HOSTING INC.
+billing@acme-hosting.example
+
+INVOICE
+Invoice no.:  INV-2026-0042
+Issued:       2026-01-20
+Due date:     2026-02-19
+
+Bill to: Side Project Labs
+
+  Description                          Qty    Amount
+  Dedicated server (January)             1    120.00
+  Backup storage, 500 GB                 1     30.00
+  ---------------------------------------------------
+  Total due                                   150.00 USDC
+
+Payment: USDC on Base Sepolia
+Wallet:  0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed
+
+Thank you for your business.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
@@ -51,3 +52,39 @@ class StaticApprover:
     def decide(self, req: ApprovalRequest) -> Decision:
         self.asked.append(req)
         return Decision(self.approved, "static")
+
+
+class TerminalApprover:
+    """Shows the summary and waits for an explicit yes. Anything else is a no."""
+
+    def __init__(
+        self,
+        ask: Callable[[str], str] | None = None,
+        say: Callable[[str], None] | None = None,
+    ) -> None:
+        # resolved at call time so tests can patch builtins
+        self._ask = ask or (lambda prompt: input(prompt))
+        self._say = say or (lambda line: print(line))
+
+    def decide(self, req: ApprovalRequest) -> Decision:
+        self._say("")
+        self._say(req.summary())
+        try:
+            answer = self._ask("approve? [y/N] ")
+        except EOFError:
+            answer = ""
+        ok = answer.strip().lower() in ("y", "yes")
+        return Decision(ok, "operator")
+
+
+class AutoApprover:
+    """Approves small payments without asking; hands the rest to a fallback."""
+
+    def __init__(self, below: Decimal, fallback: Approver) -> None:
+        self.below = below
+        self.fallback = fallback
+
+    def decide(self, req: ApprovalRequest) -> Decision:
+        if req.amount < self.below:
+            return Decision(True, f"auto (< {self.below})")
+        return self.fallback.decide(req)
