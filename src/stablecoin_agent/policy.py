@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from .addressbook import AddressBook
 from .ledger import Ledger
-from .models import Invoice
+from .models import Invoice, same_address
 from .networks import MAINNETS, TESTNETS
 
 ALLOWED_CURRENCY = "USDC"
@@ -84,7 +84,10 @@ class PolicyEngine:
             reasons.append(f"payee {invoice.payee!r} is not in the address book")
         else:
             to_address = payee.address
-            if invoice.payee_address is not None and invoice.payee_address != payee.address:
+            # EIP-55 checksum casing is cosmetic, compare the bytes
+            if invoice.payee_address is not None and not same_address(
+                invoice.payee_address, payee.address
+            ):
                 reasons.append(
                     f"invoice address {invoice.payee_address} does not match address book for "
                     f"{payee.name!r}"

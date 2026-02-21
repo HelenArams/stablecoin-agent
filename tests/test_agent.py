@@ -121,3 +121,12 @@ def test_invoice_is_wrapped_as_data(rig: Rig) -> None:
     rig.agent(["nothing to do"]).run(ACME_INVOICE)
     first = rig.llm.seen[0][0]["content"]
     assert "<invoice>" in first and "INV-2026-0042" in first
+
+
+def test_lowercase_address_from_model_is_fine(rig: Rig) -> None:
+    # models often drop the checksum casing; that alone must not block a payment
+    steps = happy_script(payee_address=ACME.lower())
+    steps[3] = call("send_usdc", to=ACME.lower(), amount="150")
+    out = rig.agent(steps).run(ACME_INVOICE)
+    assert out.status == "paid", out.reasons
+    assert rig.chain.sent == [(ACME, Decimal("150.00"))]

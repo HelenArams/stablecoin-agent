@@ -49,6 +49,10 @@ class Invoice(BaseModel):
         return v
 
 
+def same_address(a: str, b: str) -> bool:
+    return a.lower() == b.lower()
+
+
 def to_base_units(amount: Decimal) -> int:
     """USDC has 6 decimals. Refuse anything that would need rounding."""
     scaled = amount * (10**USDC_DECIMALS)

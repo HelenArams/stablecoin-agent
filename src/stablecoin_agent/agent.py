@@ -23,7 +23,7 @@ from .chain import Chain, ChainError, TxResult
 from .ledger import Ledger, PaymentRecord
 from .llm import LLM, Message, ToolCall
 from .llm.base import assistant_message, tool_result_block
-from .models import Invoice, text_fingerprint
+from .models import Invoice, same_address, text_fingerprint
 from .networks import TESTNETS
 from .policy import PolicyEngine, PolicyResult
 
@@ -230,7 +230,7 @@ class PaymentAgent:
         if st.tx is not None:
             raise ToolRefused("already sent")
 
-        if "to" in args and str(args["to"]) != pol.to_address:
+        if "to" in args and not same_address(str(args["to"]), pol.to_address):
             raise ToolRefused(f"recipient {args['to']} is not the approved recipient")
         if "amount" in args:
             try:
