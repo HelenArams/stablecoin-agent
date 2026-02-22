@@ -20,7 +20,7 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,chain,llm]"
+          pip install -e ".[dev,chain,llm,pdf]"
       - name: ruff
         run: |
           ruff check src tests

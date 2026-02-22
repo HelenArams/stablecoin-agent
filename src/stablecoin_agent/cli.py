@@ -14,6 +14,7 @@ from .approval import Approver, AutoApprover, StaticApprover, TerminalApprover
 from .audit import AuditLog
 from .chain import Chain, FakeChain
 from .config import Settings
+from .documents import read_invoice
 from .ledger import Ledger
 from .llm import LLM
 from .policy import PolicyEngine
@@ -89,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         settings = Settings.load(args.config)
-        text = args.invoice.read_text()
+        text = read_invoice(args.invoice)
         book = AddressBook.load(settings.address_book)
         ledger = Ledger(settings.ledger)
         llm = make_llm(settings, args.offline)

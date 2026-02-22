@@ -6,7 +6,7 @@ venv:
 	python3 -m venv .venv
 
 install:
-	$(PY) -m pip install -e ".[dev,chain,llm]"
+	$(PY) -m pip install -e ".[dev,chain,llm,pdf]"
 
 lint:
 	$(PY) -m ruff check src tests
