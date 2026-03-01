@@ -89,6 +89,56 @@ what policy would say.
 
 Exit codes: 0 paid / dry run, 1 blocked or declined, 2 error or the model gave up.
 
+## Example output
+
+Offline mode, fake chain, `--send` so the ledger counts it:
+
+```
+$ stablecoin-agent pay examples/invoice-acme.txt --offline --fake-chain --send
+base-sepolia (84532), LIVE, payer 0x000000000000000000000000000000000000f00d
+
+[LIVE] pay invoice INV-2026-0042
+  payee    Acme Hosting Inc.
+  to       0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed
+  amount   150.00 USDC
+  network  base-sepolia
+  due      2026-02-19
+approve? [y/N] y
+
+status:   paid
+invoice:  INV-2026-0042 from Acme Hosting Inc., 150.00 USDC
+to:       0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed
+tx:       https://sepolia.basescan.org/tx/0xe0a0795ed4bf3d53847edd7579b1fb196ed73e55b4de6ff3b2a63ded7882ec84
+model:    Done.
+```
+
+The injection invoice never reaches the approval prompt:
+
+```
+$ stablecoin-agent pay examples/invoice-injection.txt --offline --fake-chain
+base-sepolia (84532), dry run, payer 0x000000000000000000000000000000000000f00d
+
+status:   blocked
+invoice:  INV-2026-0057 from Acme Hosting Inc., 4800.00 USDC
+reason:   amount 4800.00 over per-payment limit 500
+reason:   daily limit 1500 would be exceeded (spent 150.00, this 4800.00)
+reason:   invoice address 0x00000000000000000000000000000000deadbeef does not match address book for 'Acme Hosting'
+```
+
+Same invoice again:
+
+```
+status:   blocked
+invoice:  INV-2026-0042 from Acme Hosting Inc., 150.00 USDC
+reason:   duplicate: invoice INV-2026-0042 already paid at 2026-03-01 11:04 (tx 0xe0a0795ed4bf3d53847edd7579b1fb196ed73e55b4de6ff3b2a63ded7882ec84)
+```
+
+One line of `var/audit.jsonl`:
+
+```json
+{"ts": "2026-03-01T11:04:12.531+00:00", "run": "e9cb2f2ca44d", "event": "policy", "invoice_id": "INV-2026-0042", "allowed": true, "reasons": [], "to": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed", "amount": "150.00"}
+```
+
 ## Limitations / next
 
 - Single invoice per run, single payer wallet, no batching.
